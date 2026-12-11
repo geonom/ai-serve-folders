@@ -1,0 +1,31 @@
+{
+  "id": "folders",
+  "name": "Folders",
+  "description": "Folders you open for agents: list, find and read files, hand on pictures and PDFs -- read only, never system folders, the whole home folder or hidden files.",
+  "command": [
+    "./run.sh"
+  ],
+  "env": {
+    "PORT": "{port}"
+  },
+  "port": 8102,
+  "bind": "127.0.0.1",
+  "match": [
+    "folders_plugin.app"
+  ],
+  "health_path": "/health",
+  "status_path": "/plugin/status",
+  "category": "tools",
+  "icon": "archive",
+  "identity": "single",
+  "maturity": "alpha",
+  "ui": true,
+  "provides": {
+    "tools": {
+      "mcp": "/mcp",
+      "status": "/plugin/status",
+      "gpu": "none",
+      "files": "/files"
+    }
+  }
+}
