@@ -85,7 +85,8 @@ def tools_now() -> list:
     """The tools with the folders open right now in their descriptions -- found live 2026-12-11: not knowing them, the
     model searched for files named like the folder ("*Notizen*") instead of looking inside it."""
     line = _open_folders_line()
-    return [{**t, "description": t["description"] + line} for t in TOOLS]
+    return [{**t, "description": t["description"] + line, "personal": True,
+             "reads": "files in the folders you opened"} for t in TOOLS]
 
 
 def _result(data: Any, is_error: bool = False) -> Dict[str, Any]:

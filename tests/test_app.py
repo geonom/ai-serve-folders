@@ -96,3 +96,8 @@ def test_a_forbidden_folder_in_the_list_changes_nothing(home):
     assert c.put("/plugin/settings", json={"values": {"folders": [str(home / "Notes")]}},
                  headers={"origin": "https://evil.example"}).status_code == 403
     assert _client("192.168.1.9").get("/plugin/settings").status_code == 403
+
+
+def test_every_tool_says_it_reads_the_owners_files(home):
+    tools = _client().post("/mcp", json={"jsonrpc": "2.0", "id": 1, "method": "tools/list"}).json()["result"]["tools"]
+    assert all(t["personal"] is True and t["reads"] for t in tools)
