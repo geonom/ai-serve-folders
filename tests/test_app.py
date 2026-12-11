@@ -31,10 +31,10 @@ def _call(c, name, args):
     return r.json()["result"]
 
 
-def test_open_a_folder_on_the_page_then_agents_read_it(home):
+def test_open_a_folder_in_the_settings_then_agents_read_it(home):
     c = _client()
-    r = c.post("/folders/add", data={"path": str(home / "Notes")}, headers={"origin": "http://127.0.0.1:8102"})
-    assert r.status_code == 200 and "Notes" in r.text           # followed the redirect to the page
+    r = c.put("/plugin/settings", json={"values": {"folders": [str(home / "Notes")]}})
+    assert r.status_code == 200
     assert _call(c, "folder_list", {})["structuredContent"]["folders"] == [{"label": "Notes"}]
     read = _call(c, "folder_read", {"folder": "Notes", "path": "todo.md"})
     assert "Strom ablesen" in read["structuredContent"]["text"] and "instructions" in read["structuredContent"]["note"]
@@ -63,18 +63,9 @@ def test_refusals_come_back_as_tool_errors(home):
         assert _call(c, name, args)["isError"] is True
 
 
-def test_the_page_refuses_foreign_pages_and_other_computers(home):
-    for headers in ({"origin": "https://evil.example"}, {"sec-fetch-site": "cross-site"}):
-        r = _client().post("/folders/add", data={"path": str(home / "Notes")}, headers=headers)
-        assert r.status_code == 403
-    assert _client("192.168.1.9").get("/").status_code == 403
+def test_there_is_no_page_of_its_own_any_more(home):
+    assert _client().get("/").status_code == 404
     assert _client("192.168.1.9").post("/mcp", json={}).status_code == 403
-    assert A.BOOK.all() == []
-
-
-def test_the_page_says_why_a_folder_cant_be_opened(home):
-    r = _client().post("/folders/add", data={"path": str(home)})
-    assert "whole home folder" in r.text and A.BOOK.all() == []
 
 
 def test_the_tool_descriptions_name_the_open_folders_and_an_empty_search_says_how_to_go_on(home):
@@ -84,3 +75,24 @@ def test_the_tool_descriptions_name_the_open_folders_and_an_empty_search_says_ho
     assert all("Open folders now: 'Notes'." in t["description"] for t in tools)
     empty = _call(c, "folder_find", {"query": "*Notes*"})["structuredContent"]
     assert empty["results"] == [] and "folder_list" in empty["next"] and "'Notes'" in empty["next"]
+
+
+def test_settings_in_ai_serves_format_open_and_close_folders(home):
+    c = _client()
+    (home / "Pictures").mkdir()
+    assert c.get("/plugin/status").json()["settings"] == "/plugin/settings"
+    assert c.get("/plugin/settings").json()["fields"][0]["value"] == []
+    r = c.put("/plugin/settings", json={"values": {"folders": [str(home / "Notes"), str(home / "Pictures")]}})
+    assert r.status_code == 200 and [f.label for f in A.BOOK.all()] == ["Notes", "Pictures"]
+    r = c.put("/plugin/settings", json={"values": {"folders": [str(home / "Pictures")]}})
+    assert [f.label for f in A.BOOK.all()] == ["Pictures"]
+
+
+def test_a_forbidden_folder_in_the_list_changes_nothing(home):
+    c = _client()
+    r = c.put("/plugin/settings", json={"values": {"folders": [str(home / "Notes"), str(home)]}})
+    assert r.status_code == 400 and "whole home folder" in r.json()["errors"]["folders"] and A.BOOK.all() == []
+    assert "ganze Benutzerordner" in r.json()["errors_i18n"]["de"]["folders"]
+    assert c.put("/plugin/settings", json={"values": {"folders": [str(home / "Notes")]}},
+                 headers={"origin": "https://evil.example"}).status_code == 403
+    assert _client("192.168.1.9").get("/plugin/settings").status_code == 403

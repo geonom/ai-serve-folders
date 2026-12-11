@@ -65,7 +65,7 @@ def test_the_manifest_passes_the_gateways_check():
         m = D.ServiceManifest.from_dict(MANIFEST, HERE)
     finally:
         sys.path.remove(str(CORE))
-    assert m.id == "folders" and m.bind == "127.0.0.1" and m.ui is True and m.port == 8102
+    assert m.id == "folders" and m.bind == "127.0.0.1" and m.ui is False and m.port == 8102
 
 
 def test_tool_hub_passes_answers_on_and_adds_the_file_address(tmp_path, monkeypatch):

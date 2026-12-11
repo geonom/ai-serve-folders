@@ -19,7 +19,7 @@
   "icon": "archive",
   "identity": "single",
   "maturity": "alpha",
-  "ui": true,
+  "ui": false,
   "provides": {
     "tools": {
       "mcp": "/mcp",

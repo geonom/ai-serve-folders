@@ -7,19 +7,19 @@ on this plugin's page (/), checked by folders_plugin/policy.py -- never system f
 files. The page itself is for the owner at this computer only (folders_plugin/page_guard.py)."""
 from __future__ import annotations
 
-import html
 import json
 import os
 import time
 from pathlib import Path
 from typing import Any, Dict, Optional
 
-from fastapi import FastAPI, Form, Request
-from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
+from fastapi import FastAPI, Request
+from fastapi.responses import JSONResponse, Response
 
 from folders_plugin import reading as R
 from folders_plugin import store as ST
 from folders_plugin.folders import FolderBook
+from folders_plugin.i18n import de
 from folders_plugin.page_guard import page_problem
 from folders_plugin.policy import Refused
 
@@ -216,65 +216,65 @@ async def get_file(fid: str, request: Request):
                              "X-Content-Type-Options": "nosniff"})
 
 
-# ---------------------------------------------------------------- the owner's page: which folders are open
+# ---------------------------------------------------------------- who may change the settings
 
 def _guard(request: Request) -> Optional[Response]:
     problem = page_problem(_peer(request), dict(request.headers), PORT)
-    return HTMLResponse(f"<p>Refused: {html.escape(problem)}.</p>", status_code=403) if problem else None
+    return JSONResponse({"detail": f"refused: {problem}"}, status_code=403) if problem else None
 
 
-PAGE = """<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">
-<title>Folders for agents</title><style>
-body{{font:15px/1.5 system-ui,sans-serif;max-width:44rem;margin:2rem auto;padding:0 1rem;color:#222}}
-li{{display:flex;justify-content:space-between;gap:1rem;padding:.3rem 0;border-bottom:1px solid #eee}}
-code{{word-break:break-all}} input[type=text]{{width:100%;padding:.4rem}} .err{{color:#a00}} .muted{{color:#666}}
-form.inline{{display:inline}} button{{padding:.3rem .8rem}}</style></head><body>
-<h1>Folders for agents</h1>
-<p class="muted">Agents (the assistant, others through ai-serve's tool hub) can list, find and read what is in these
-folders -- nothing else, never hidden files, and they change nothing. In ai-serve, switch the tools on under
-<i>Access &amp; API &rarr; Tools for agents</i>.</p>
-{error}<h2>Open folders</h2><ul>{items}</ul>
-<form method="post" action="/folders/add"><label>Open another folder (its full path):
-<input type="text" name="path" placeholder="{example}" required></label> <button>Open</button></form>
-<p class="muted">Not possible: system folders, your whole home folder, hidden folders.</p></body></html>"""
+# ---------------------------------------------------------------- settings in ai-serve's dashboard (one format for every
+# plugin: ai-serve docs/plugins.md, Settings). Same guard as the page: this machine, no other page's Origin.
+
+def _settings_answer() -> Dict[str, Any]:
+    return {"fields": [{
+        "key": "folders", "type": "list", "label": "Open folders (full paths, one per line)",
+        "labels": {"de": "Freigegebene Ordner (vollständige Pfade, einer pro Zeile)"},
+        "help": "Agents can list, find and read what is in them. Not possible: system folders, your whole home folder, "
+                "hidden folders.",
+        "helps": {"de": "Agenten können darin auflisten, finden und lesen. Nicht möglich: Systemordner, dein ganzer "
+                        "Benutzerordner, versteckte Ordner."},
+        "placeholder": str(Path.home() / "Documents"),
+        "value": [f.path for f in BOOK.all()]}]}
 
 
-def _page(error: str = "") -> HTMLResponse:
-    items = "".join(
-        f"<li><span><b>{html.escape(f.label)}</b><br><code>{html.escape(f.path)}</code></span>"
-        f"<form class='inline' method='post' action='/folders/remove'><input type='hidden' name='label' "
-        f"value='{html.escape(f.label, quote=True)}'><button>Close</button></form></li>" for f in BOOK.all()
-    ) or "<li class='muted'>None yet.</li>"
-    err = f"<p class='err'>{html.escape(error)}</p>" if error else ""
-    return HTMLResponse(PAGE.format(items=items, error=err, example=html.escape(str(Path.home() / "Documents"))),
-                        headers={"X-Frame-Options": "DENY", "Content-Security-Policy": "default-src 'none'; "
-                                 "style-src 'unsafe-inline'; form-action 'self'"})
+@app.get("/plugin/settings")
+async def settings_get(request: Request):
+    return _guard(request) or JSONResponse(_settings_answer())
 
 
-@app.get("/")
-async def page(request: Request):
-    return _guard(request) or _page()
-
-
-@app.post("/folders/add")
-async def folders_add(request: Request, path: str = Form(...)):
+@app.put("/plugin/settings")
+async def settings_put(request: Request):
     refused = _guard(request)
     if refused:
         return refused
     try:
-        BOOK.add(path)
-    except Refused as e:
-        return _page(str(e))
-    return RedirectResponse("/", status_code=303)
-
-
-@app.post("/folders/remove")
-async def folders_remove(request: Request, label: str = Form(...)):
-    refused = _guard(request)
-    if refused:
-        return refused
-    BOOK.remove(label)
-    return RedirectResponse("/", status_code=303)
+        body = await request.json()
+        wanted = body["values"]["folders"] if "folders" in body["values"] else None
+    except (ValueError, KeyError, TypeError):
+        return JSONResponse({"errors": {"folders": "expected a list of paths"},
+                             "errors_i18n": {"de": {"folders": de("expected a list of paths")}}}, status_code=400)
+    if wanted is None:
+        return JSONResponse(_settings_answer())
+    from folders_plugin.policy import check_folder
+    problems, reals = [], []
+    for raw in wanted:
+        try:
+            reals.append(str(check_folder(raw, home=BOOK.home)))
+        except Refused as e:
+            problems.append((raw, str(e)))
+    if problems:                      # nothing changes unless every folder may be opened
+        return JSONResponse({"errors": {"folders": "; ".join(f"{r}: {m}" for r, m in problems)},
+                             "errors_i18n": {"de": {"folders": "; ".join(f"{r}: {de(m)}" for r, m in problems)}}},
+                            status_code=400)
+    for f in BOOK.all():
+        if f.path not in reals:
+            BOOK.remove(f.label)
+    have = {f.path for f in BOOK.all()}
+    for r in dict.fromkeys(reals):
+        if r not in have:
+            BOOK.add(r)
+    return JSONResponse(_settings_answer())
 
 
 @app.get("/health")
@@ -285,7 +285,7 @@ async def health():
 @app.get("/plugin/status")
 async def status():
     folders = BOOK.all()
-    return {"busy": _state["busy"] > 0, "ready": True,
+    return {"busy": _state["busy"] > 0, "ready": True, "settings": "/plugin/settings",
             "facts": [{"label": "Open folders", "value": ", ".join(f.label for f in folders) or "none"},
                       {"label": "Calls", "value": str(_state["calls"])}],
             "workers": []}

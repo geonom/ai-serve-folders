@@ -19,8 +19,8 @@ Setup needs `uv` (or Python 3.10 or newer) and installs FastAPI into `.venv` in 
 
 ## Use
 
-1. Start it under *Apps & Services* and click *Open*: a page at `http://127.0.0.1:8102` where you open folders by
-   their full path (e.g. `/home/you/Documents`) and close them again. The list is kept in `folders.json` here.
+1. Start it under *Apps & Services*, then *Settings* in its card: one full path per line (e.g. `/home/you/Documents`).
+   The list is kept in `folders.json` here.
 2. In ai-serve, switch the tools on under *Access & API → Tools for agents*. They are `read` tools.
 
 | Tool | What it does |
@@ -38,14 +38,14 @@ Office documents and other formats can't be read yet.
 - Hidden files and folders (`.env`, `.git`, `.ssh` ...) are never listed or read.
 - A path an agent names must stay inside an open folder: no `..`, no absolute paths, and a link inside the folder that
   points elsewhere is refused (it is judged by where it leads).
-- The page that opens folders answers only at this computer, and refuses requests coming from other web pages.
+- Its settings change only from this computer (ai-serve's dashboard), never from another web page.
 
 What agents read goes into a language model's context. With ai-serve's own models it stays on this computer; an agent
 using an outside service sends it there.
 
 ## State
 
-Tested: the rules for folders and paths, listing, finding, reading and handing on, the page and its guard, and the
+Tested: the rules for folders and paths, listing, finding, reading and handing on, the settings and their guard, and the
 answers against ai-serve's own checks (`pytest`, also in CI on Linux and macOS). Live on Linux with the assistant
 (Gemma 4 12B), 2026-12-11: asked for a meter reading "in my notes", it listed the open folder, read the right note
 and answered with the figure and the file; asked to describe a picture from the folder, it handed it on and described
